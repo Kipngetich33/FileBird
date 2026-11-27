@@ -24,7 +24,10 @@ const PORT = 9222
 const INSPECT_PORT = 9339
 const SHOT_DIR = process.env.SMOKE_SCREENSHOT_DIR
 const KEYCHAIN_SERVICE = 'BridgeX (development)'
-const ELECTRON = './node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+const IS_MAC = process.platform === 'darwin'
+const ELECTRON = IS_MAC ? './node_modules/electron/dist/Electron.app/Contents/MacOS/Electron' : './node_modules/electron/dist/electron'
+/** The modifier that adds a row to the selection: Cmd on macOS, Ctrl elsewhere (CDP: 4 Meta, 2 Ctrl). */
+const CMD = IS_MAC ? 4 : 2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const sha256 = (data) => createHash('sha256').update(data).digest('hex')
 const q = (value) => JSON.stringify(value)
@@ -52,14 +55,17 @@ let scratch
 
 // Data the smoke test must never write to.
 // The installed app's data folder, and the one unpackaged runs use without --user-data-dir.
-const realTrustStores = ['fly', 'bridgex', 'BridgeX (development)'].map((folder) => join(homedir(), 'Library', 'Application Support', folder, 'known-hosts.json'))
+const appDataRoot = IS_MAC ? join(homedir(), 'Library', 'Application Support') : process.env.XDG_CONFIG_HOME || join(homedir(), '.config')
+const realTrustStores = ['fly', 'bridgex', 'BridgeX (development)'].map((folder) => join(appDataRoot, folder, 'known-hosts.json'))
 const readTrustStores = () => Promise.all(realTrustStores.map((path) => readFile(path, 'utf8').catch(() => null)))
 const realTrustBefore = JSON.stringify(await readTrustStores())
 
-/** Whether a Keychain item exists, by attributes only: reading its value from here would prompt. */
+/** Whether a Keychain (Linux: Secret Service) item exists, by attributes only: on macOS reading its value from here would prompt. */
 async function keychainHas(account) {
   try {
-    await run('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account], { timeout: 10_000 })
+    if (IS_MAC) await run('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account], { timeout: 10_000 })
+    // Linux: the Secret Service item's attributes; exits 1 when nothing matches.
+    else await run('secret-tool', ['lookup', 'service', KEYCHAIN_SERVICE, 'username', account], { timeout: 10_000 })
     return true
   } catch {
     return false
@@ -502,7 +508,8 @@ try {
     'start screen: BridgeX shows its animated start screen first, floating over other apps and Spaces, then hands over to the main window after about 6 seconds, with the Dock icon and menu bar back',
     app.splash,
     app.splash.seen && app.splash.wordmark === 'BridgeX' && app.splash.canvas && app.splash.mainShownAfter !== null && app.splash.mainShownAfter >= 5800 &&
-      app.splash.floating === JSON.stringify({ onTop: true, allSpaces: true }) && app.splash.dockVisibleAfter
+      // Spaces are macOS's; elsewhere "all workspaces" is left to the window manager.
+      app.splash.floating === JSON.stringify({ onTop: true, allSpaces: IS_MAC }) && app.splash.dockVisibleAfter
   )
   const rendered = await app.waitFor(`document.querySelectorAll(${q(`${LOCAL} [role="row"][data-path]`)}).length > 0`)
 
@@ -610,7 +617,7 @@ try {
   await rm(join(fixture, 'alpha', 'b-inner'), { recursive: true })
 
   const cmdPoint = await rowCentre(join(fixture, 'link-to-alpha'))
-  await app.mouseClick(cmdPoint.x, cmdPoint.y, 1, 4 /* Cmd */)
+  await app.mouseClick(cmdPoint.x, cmdPoint.y, 1, CMD)
   await sleep(300)
   record(
     'UI local: Cmd-click selects a folder without opening it',
@@ -916,7 +923,7 @@ try {
     JSON.stringify(remoteFileMenu) === JSON.stringify(['Download', '—', 'New Folder', 'Rename…', 'Delete…', '—', 'Refresh'])
   )
   await app.contextMenu(rowFor(join(fixture, 'alpha')))
-  await app.mouseClick((await rowCentre(join(fixture, 'file2.txt'))).x, (await rowCentre(join(fixture, 'file2.txt'))).y, 1, 4 /* Cmd */)
+  await app.mouseClick((await rowCentre(join(fixture, 'file2.txt'))).x, (await rowCentre(join(fixture, 'file2.txt'))).y, 1, CMD)
   const selectionMenu = await app.contextMenu(rowFor(join(fixture, 'file2.txt')))
   record(
     'context menu: right-clicking inside a selection keeps it, and acts on all of it (no Rename for two)',
@@ -958,7 +965,7 @@ try {
 
   const PANEL = '[data-testid="transfer-panel"]'
   const UPLOAD_BUTTON = '[data-testid="upload-button"]'
-  const META = 4
+  const META = CMD
   const SHIFT = 8
   const jobRow = (name) => `${PANEL} li[data-name=${q(name)}]`
   const jobStatus = (name) => `document.querySelector(${q(jobRow(name))})?.dataset.status`
@@ -1060,7 +1067,7 @@ try {
   record(
     'UI transfer: a finished transfer offers Show, which opens the file manager at the file itself',
     { showTitle, revealed },
-    showTitle.startsWith('Show in Finder: ') && revealed.length === 1 && revealed[0] === join(scratch, 'downloads', 'from-server.bin')
+    showTitle.startsWith(`${IS_MAC ? 'Show in Finder' : 'Show in the file manager'}: `) && revealed.length === 1 && revealed[0] === join(scratch, 'downloads', 'from-server.bin')
   )
 
   await app.evaluate(
@@ -1283,7 +1290,8 @@ try {
     'menu: File › New Folder (CmdOrCtrl+Shift+N), Rename… (F2), Delete… (no registered accelerator, so text fields keep the key)',
     { newFolder: byId['command:new-folder'], rename: byId['command:rename'], remove: byId['command:delete'] },
     byId['command:new-folder']?.accelerator === 'CmdOrCtrl+Shift+N' && byId['command:rename']?.accelerator === 'F2' &&
-      byId['command:delete']?.parent === 'File' && !byId['command:delete']?.accelerator
+      // macOS can't leave an accelerator unregistered, so it shows none; elsewhere it shows Delete without registering it.
+      byId['command:delete']?.parent === 'File' && (IS_MAC ? !byId['command:delete']?.accelerator : byId['command:delete']?.accelerator === 'Delete')
   )
   await app.evaluate('files: a relative folder is INVALID_INPUT', codeFrom(`window.api.files.createFolder({ side: 'local' }, 'relative', 'x')`), (v) => v === 'INVALID_INPUT')
   await app.evaluate('files: a name with "/" is INVALID_INPUT', codeFrom(`window.api.files.createFolder({ side: 'local' }, ${q(fixture)}, 'a/b')`), (v) => v === 'INVALID_INPUT')
@@ -1374,7 +1382,9 @@ try {
   await selectRow('/config/fixture/doomed-file.txt', META)
   await selectRow('/config/fixture/doomed-link', META)
   await selectRow('/config/fixture/renamed remote', META)
-  await app.press('Backspace', 'Backspace', 8, META)
+  // macOS: Cmd+Backspace; elsewhere the Delete key (Backspace there only goes up a folder).
+  if (IS_MAC) await app.press('Backspace', 'Backspace', 8, META)
+  else await app.press('Delete', 'Delete', 46)
   const permanentAsked = await app.waitFor(`${textOf(DIALOG)}.includes('Permanently delete 4 items?') && ${textOf(DIALOG)}.includes("can't be undone")`)
   await app.screenshot('11-delete-remote')
   await app.mouseClickButton(DIALOG, 'Delete')
@@ -1817,8 +1827,9 @@ try {
   const reportedWidth = await app.js(`parseInt(${terminalText(LOCAL)}.split('SIZE-')[1] ?? '0', 10)`)
   record(
     'terminal: it is a real terminal, not a pipe (tty, $TERM and a width)',
-    await app.js(`${terminalText(LOCAL)}.split(String.fromCharCode(10)).filter((line) => line.includes('/dev/tty') || line.includes('TERM-IS-') || line.includes('SIZE-')).join(' | ')`),
-    isRealTty && (await app.js(`${terminalText(LOCAL)}.includes('/dev/tty')`)) && reportedWidth > 0
+    await app.js(`${terminalText(LOCAL)}.split(String.fromCharCode(10)).filter((line) => line.includes('/dev/tty') || line.includes('/dev/pts/') || line.includes('TERM-IS-') || line.includes('SIZE-')).join(' | ')`),
+    // macOS names its ptys /dev/ttysNNN, Linux /dev/pts/N.
+    isRealTty && (await app.js(`${terminalText(LOCAL)}.includes(${q(IS_MAC ? '/dev/tty' : '/dev/pts/')})`)) && reportedWidth > 0
   )
 
   // While a terminal has focus, the menu's file commands hand their keys over.

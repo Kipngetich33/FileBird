@@ -10,20 +10,27 @@ const SERVICE = `BridgeX (test ${process.pid})`
 const ACCOUNT = 'connection/00000000-0000-4000-8000-000000000000/password'
 
 /**
- * Whether the Keychain holds an item, checked by attributes only. Reading the
- * value from another program (`security -w`) would make macOS show an access
- * dialog and hang the test, so values are checked through the store itself.
+ * Whether the OS store holds an item, checked by attributes only, with the
+ * platform's own tool. On macOS, reading the value from another program
+ * (`security -w`) would show an access dialog and hang the test, so values are
+ * checked through the store itself. On Linux the Secret Service item carries
+ * `service` and `username` attributes (`secret-tool search --all` shows them).
  */
 async function existsInKeychain(account: string): Promise<boolean> {
   try {
-    await run('security', ['find-generic-password', '-s', SERVICE, '-a', account], { timeout: 10_000 })
+    if (process.platform === 'darwin') {
+      await run('security', ['find-generic-password', '-s', SERVICE, '-a', account], { timeout: 10_000 })
+    } else {
+      // Exits 1 when nothing matches. Needs a Secret Service: test/linux/desktop-session.sh.
+      await run('secret-tool', ['lookup', 'service', SERVICE, 'username', account], { timeout: 10_000 })
+    }
     return true
   } catch {
     return false
   }
 }
 
-describe.skipIf(process.platform !== 'darwin')('KeyringSecretStore against the real macOS Keychain', () => {
+describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('KeyringSecretStore against the real OS store (macOS Keychain, Linux Secret Service)', () => {
   const store = new KeyringSecretStore(SERVICE)
 
   afterAll(async () => {
