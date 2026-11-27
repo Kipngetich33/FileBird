@@ -104,8 +104,29 @@ linux:
   target:
     - target: AppImage
       arch: [x64]
+    - target: deb
+      arch: [x64]
   category: Utility
   maintainer: titansoft
   # Lets desktop environments match the running window to the launcher entry.
   syncDesktopName: true
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
+
+deb:
+  # electron-builder's defaults plus the sound and GPU buffer libraries that
+  # Electron links against: without them a minimal Ubuntu installs the package
+  # and then fails to start ("libasound.so.2: cannot open shared object file").
+  # Ubuntu 24.04 renamed libasound2 to libasound2t64; either satisfies it.
+  # Listing depends replaces the defaults, so they are repeated here.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libasound2t64 | libasound2
+    - libgbm1
