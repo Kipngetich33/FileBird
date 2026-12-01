@@ -13,7 +13,10 @@ export const CONTEXT_MENU_ACTIONS = [
   'move-to-trash',
   'delete',
   'refresh',
-  // A terminal's menu (user request, 2026-10-20: split from the right-click menu).
+  // A terminal's menu (user request, 2026-10-20: split from the right-click menu;
+  // 2026-12-01: copy the selection, paste the clipboard).
+  'copy',
+  'paste',
   'split-right',
   'split-down',
   'close-split',

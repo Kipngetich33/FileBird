@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CONTEXT_MENU_ACTIONS } from '../shared/types/context-menu'
-import { buildContextMenu, contextMenuLabel, parseContextMenuItems } from './context-menu'
+import { buildContextMenu, contextMenuLabel, parseContextMenuItems, withClipboardState } from './context-menu'
 import { AppError } from './errors'
 
 const codeOf = (run: () => unknown): string | undefined => {
@@ -37,6 +37,25 @@ describe('parseContextMenuItems', () => {
 
   it('drops extra fields, so the renderer cannot choose a label', () => {
     expect(parseContextMenuItems([{ action: 'open', enabled: true, label: 'Anything' }])).toEqual([{ action: 'open', enabled: true }])
+  })
+})
+
+describe('withClipboardState', () => {
+  const items = [
+    { action: 'copy', enabled: true },
+    { action: 'paste', enabled: true }
+  ] as const
+
+  it('greys Paste when the clipboard holds no text, and leaves the rest alone', () => {
+    expect(withClipboardState([...items], false)).toEqual([
+      { action: 'copy', enabled: true },
+      { action: 'paste', enabled: false }
+    ])
+    expect(withClipboardState([...items], true)).toEqual([...items])
+  })
+
+  it('never turns on a Paste the renderer asked to have off', () => {
+    expect(withClipboardState([{ action: 'paste', enabled: false }], true)).toEqual([{ action: 'paste', enabled: false }])
   })
 })
 
@@ -78,11 +97,13 @@ describe('buildContextMenu', () => {
     expect(labels.every((label) => label.length > 0)).toBe(true)
   })
 
-  it("shows a terminal's own menu, splits first and apart from the panes", () => {
+  it("shows a terminal's own menu: copy and paste, then splits, then the panes", () => {
     const chosen: string[] = []
     const template = buildContextMenu(
       [
+        { action: 'paste', enabled: true },
         { action: 'close-split', enabled: true },
+        { action: 'copy', enabled: false },
         { action: 'split-right', enabled: true },
         { action: 'new-terminal', enabled: false },
         { action: 'split-down', enabled: true }
@@ -91,6 +112,9 @@ describe('buildContextMenu', () => {
       (action) => chosen.push(action)
     )
     expect(template.map((item) => item.label ?? item.type)).toEqual([
+      'Copy',
+      'Paste',
+      'separator',
       'Split Vertically',
       'Split Horizontally',
       'separator',
@@ -98,6 +122,7 @@ describe('buildContextMenu', () => {
       'Close This Split'
     ])
     expect(template.find((item) => item.label === 'Add Tab')?.enabled).toBe(false)
+    expect(template.find((item) => item.label === 'Copy')?.enabled).toBe(false)
   })
 
   it('names the Recycle Bin on Windows', () => {

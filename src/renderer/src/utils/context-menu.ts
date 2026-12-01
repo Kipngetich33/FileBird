@@ -31,15 +31,23 @@ export function fileContextMenu({ side, entries, canTransfer, canModify, trash }
 }
 
 export interface TerminalMenuContext {
+  /** True when text is selected in the terminal, so there is something to copy. */
+  hasSelection: boolean
   /** False once the pane runs as many shells as it may. */
   canSplit: boolean
   /** True when this tab holds more than one pane, so one of them can be closed. */
   canClose: boolean
 }
 
-/** The right-click menu inside a terminal (user request, 2026-10-20). */
-export function terminalContextMenu({ canSplit, canClose }: TerminalMenuContext): ContextMenuItem[] {
+/**
+ * The right-click menu inside a terminal (user request, 2026-10-20; Copy and
+ * Paste 2026-12-01). Paste is asked for enabled: main greys it out when the
+ * clipboard holds no text, since only main can see the clipboard.
+ */
+export function terminalContextMenu({ hasSelection, canSplit, canClose }: TerminalMenuContext): ContextMenuItem[] {
   return [
+    { action: 'copy', enabled: hasSelection },
+    { action: 'paste', enabled: true },
     { action: 'split-right', enabled: canSplit },
     { action: 'split-down', enabled: canSplit },
     { action: 'new-terminal', enabled: canSplit },

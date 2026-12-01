@@ -2,7 +2,7 @@ import { useRef, type CSSProperties, type JSX, type PointerEvent } from 'react'
 import { appService } from '@renderer/services/app.service'
 import { terminalContextMenu } from '@renderer/utils/context-menu'
 import { clampRatio, layoutBoxes, type Box, type SplitDirection, type TerminalNode } from '@renderer/utils/terminal-layout'
-import { TerminalView } from './TerminalView'
+import { TerminalView, type TerminalHandle } from './TerminalView'
 
 /** Width of the draggable gap between two panes. */
 const DIVIDER_PX = 6
@@ -51,11 +51,21 @@ export function TerminalPanes({ node, ...rest }: TerminalPanesProps): JSX.Elemen
   const box = useRef<HTMLDivElement>(null)
   const { panes, dividers } = layoutBoxes(node)
   const canClose = panes.length > 1
+  const handles = useRef(new Map<string, TerminalHandle>())
 
   async function showMenu(key: string): Promise<void> {
     rest.onFocusPane(key)
-    const action = await appService.showContextMenu(terminalContextMenu({ canSplit: rest.canSplit, canClose }))
+    const terminal = handles.current.get(key)
+    // Main copies and pastes into whatever has focus, so that must be this shell.
+    terminal?.focus()
+    const hasSelection = terminal?.hasSelection() ?? false
+    const action = await appService.showContextMenu(terminalContextMenu({ hasSelection, canSplit: rest.canSplit, canClose }))
     switch (action) {
+      // Already done by main, through xterm's own copy and paste handling.
+      case 'copy':
+      case 'paste':
+        terminal?.focus()
+        return
       case 'split-right':
         rest.onSplitPane(key, 'row')
         return
@@ -107,6 +117,10 @@ export function TerminalPanes({ node, ...rest }: TerminalPanesProps): JSX.Elemen
               visible={rest.visible}
               fontSize={rest.fontSize}
               onFocus={() => rest.onFocusPane(pane.key)}
+              onHandle={(handle) => {
+                if (handle === null) handles.current.delete(pane.key)
+                else handles.current.set(pane.key, handle)
+              }}
             />
             {/* data-close-pane, never data-pane: that attribute marks where a shell
                 lives, and anything counting shells would count this button too. */}

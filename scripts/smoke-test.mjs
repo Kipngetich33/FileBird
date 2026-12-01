@@ -2066,8 +2066,63 @@ try {
     'terminals: right-clicking a terminal offers the splits, and acts on that pane',
     { menu: terminalMenu, beforeMenuPanes, after: await app.js(panesIn(LOCAL)), splitFromMenu },
     // The stub records each item as a label, with a separator as "—".
-    splitFromMenu && (terminalMenu ?? []).join(' | ') === 'Split Vertically | Split Horizontally | — | Add Tab | Close This Split'
+    splitFromMenu && (terminalMenu ?? []).join(' | ').endsWith('Split Vertically | Split Horizontally | — | Add Tab | Close This Split')
   )
+
+  // Copy and Paste from that menu (user request, 2026-12-01). This uses the real
+  // clipboard, so what was on it is put back afterwards.
+  const clip = {
+    async read() {
+      await app.mainEval(`globalThis.__smokeClip = undefined; Promise.resolve(process.mainModule.require('electron').clipboard.readText()).then((t) => { globalThis.__smokeClip = t }); 1`)
+      for (const deadline = Date.now() + 2000; Date.now() < deadline; await sleep(50)) {
+        const text = await app.mainEval('globalThis.__smokeClip')
+        if (typeof text === 'string') return text
+      }
+      return null
+    },
+    async write(text) {
+      await app.mainEval(`Promise.resolve(process.mainModule.require('electron').clipboard.writeText(${q(text)})); 1`)
+      await sleep(150)
+    }
+  }
+  const userClipboard = await clip.read()
+  try {
+    const pane = `${LOCAL} [data-showing] [data-pane="${firstPane}"]`
+    await typeInPane(LOCAL, firstPane, 'clear; P=COPY; echo FLY-${P}-ME')
+    await app.waitFor(`${paneText(LOCAL, firstPane)}.split('\\n')[0].startsWith('FLY-COPY-ME')`, 15000)
+    // Nothing selected yet: Copy is offered but greyed out.
+    await clip.write('')
+    const unselectedMenu = await app.contextMenu(`${pane} .xterm-screen`, null, { centre: true })
+    // A real mouse drag across the first row selects what it shows.
+    const row = await app.js(box(`${pane} .xterm-rows > div`))
+    await app.mouseDrag(row.x + 1, row.y + row.h / 2, row.x + row.w - 2)
+    await sleep(200)
+    const copyMenu = await app.contextMenu(`${pane} .xterm-screen`, 'Copy', { centre: true })
+    await sleep(300)
+    const copied = await clip.read()
+    record(
+      'terminals: text selected with the mouse is copied from the right-click menu',
+      { unselectedMenu, copyMenu, copied },
+      (unselectedMenu ?? []).slice(0, 2).join(' | ') === 'Copy (off) | Paste (off)' &&
+        // The clipboard is still empty here, so Paste stays greyed out.
+        (copyMenu ?? []).slice(0, 3).join(' | ') === 'Copy | Paste (off) | —' &&
+        (copied ?? '').trim() === 'FLY-COPY-ME'
+    )
+
+    // Paste types the clipboard into the shell, as if it had been typed.
+    await clip.write('P=PASTE; echo FLY-${P}D')
+    const pasteMenu = await app.contextMenu(`${pane} .xterm-screen`, 'Paste', { centre: true })
+    await sleep(300)
+    await app.press('Enter', 'Enter', 13)
+    const pasted = await app.waitFor(`${paneText(LOCAL, firstPane)}.includes('FLY-PASTED')`, 15000)
+    record(
+      'terminals: Paste from the right-click menu sends the clipboard to the shell',
+      { pasteMenu, pasted },
+      pasted && (pasteMenu ?? []).slice(0, 2).join(' | ') === 'Copy | Paste'
+    )
+  } finally {
+    if (userClipboard !== null) await clip.write(userClipboard)
+  }
 
   // Closing the extra halves leaves the first shell, still running, with the keyboard.
   for (const key of (await app.js(panesIn(LOCAL))).filter((pane) => pane !== firstPane)) {

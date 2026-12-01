@@ -9,7 +9,8 @@ const GROUPS: ContextMenuAction[][] = [
   ['upload', 'download'],
   ['new-folder', 'rename', 'move-to-trash', 'delete'],
   ['refresh'],
-  // A terminal's menu: how to divide it, then the panes themselves.
+  // A terminal's menu: its text, how to divide it, then the panes themselves.
+  ['copy', 'paste'],
   ['split-right', 'split-down'],
   ['new-terminal', 'close-split']
 ]
@@ -32,6 +33,10 @@ export function contextMenuLabel(action: ContextMenuAction, platform: NodeJS.Pla
       return 'Delete…'
     case 'refresh':
       return 'Refresh'
+    case 'copy':
+      return 'Copy'
+    case 'paste':
+      return 'Paste'
     // Named after the divider, as iTerm2 does (user request, 2026-10-20):
     // halves side by side are separated by a line running down the screen, so
     // that is a vertical split; stacked halves by a line running across it.
@@ -61,6 +66,14 @@ export function parseContextMenuItems(value: unknown): ContextMenuItem[] {
     throw new AppError('INVALID_INPUT', 'A menu action appears twice.')
   }
   return items
+}
+
+/**
+ * Paste is offered only when the clipboard holds text. The renderer can't know
+ * that (it is given no clipboard access), so main decides it here.
+ */
+export function withClipboardState(items: ContextMenuItem[], clipboardHasText: boolean): ContextMenuItem[] {
+  return items.map((item) => (item.action === 'paste' ? { ...item, enabled: item.enabled && clipboardHasText } : item))
 }
 
 /**

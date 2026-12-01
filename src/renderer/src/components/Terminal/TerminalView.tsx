@@ -40,6 +40,13 @@ const THEME = {
   brightWhite: '#fafafa'
 }
 
+/** What a pane's right-click menu needs to know about, and do to, its terminal. */
+export interface TerminalHandle {
+  hasSelection: () => boolean
+  /** Copy and Paste act on the focused element, which must be this terminal's. */
+  focus: () => void
+}
+
 export interface TerminalViewProps {
   /** Which shell to open. A remote terminal needs the live connection's id. */
   side: 'local' | 'remote'
@@ -52,6 +59,8 @@ export interface TerminalViewProps {
   fontSize: number
   /** Called when the keyboard enters this terminal, so a split pane knows it is the live one. */
   onFocus?: () => void
+  /** Receives this terminal's handle once it is built, and null when it goes away. */
+  onHandle?: (handle: TerminalHandle | null) => void
 }
 
 /**
@@ -59,7 +68,7 @@ export interface TerminalViewProps {
  * main process. Bytes travel both ways, because decoding halfway would break
  * any character split across two chunks.
  */
-export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFocus }: TerminalViewProps): JSX.Element {
+export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFocus, onHandle }: TerminalViewProps): JSX.Element {
   const holder = useRef<HTMLDivElement>(null)
   // Read through a ref when the terminal is built: zooming must not be a reason
   // to tear down the session and lose its scrollback.
@@ -67,6 +76,8 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
   fontSizeRef.current = fontSize
   const onFocusRef = useRef(onFocus)
   onFocusRef.current = onFocus
+  const onHandleRef = useRef(onHandle)
+  onHandleRef.current = onHandle
   const [error, setError] = useState<string | null>(null)
   const [ended, setEnded] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -87,7 +98,10 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
       fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
       fontSize: fontSizeRef.current,
       lineHeight: 1.15,
-      theme: THEME
+      theme: THEME,
+      // On macOS xterm would select the word under a right-click, replacing what
+      // the user had selected just before choosing Copy from that menu.
+      rightClickSelectsWord: false
     })
     const fit = new FitAddon()
     terminal.loadAddon(fit)
@@ -113,6 +127,7 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
       }
     }
     refit.current = fitToBox
+    onHandleRef.current?.({ hasSelection: () => terminal.hasSelection(), focus: () => terminal.focus() })
     focus.current = () => terminal.focus()
     applyFontSize.current = (size) => {
       if (terminal.options.fontSize === size) return
@@ -190,6 +205,7 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
 
     return () => {
       disposed = true
+      onHandleRef.current?.(null)
       container.removeEventListener('focusin', onFocusIn)
       container.removeEventListener('focusout', onFocusOut)
       void terminalsService.setFocus(false)

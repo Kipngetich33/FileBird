@@ -47,8 +47,17 @@ describe('fileContextMenu', () => {
 })
 
 describe('terminalContextMenu', () => {
-  it('offers both splits, a new terminal and closing this one', () => {
-    expect(terminalContextMenu({ canSplit: true, canClose: true })).toEqual([
+  it('offers Copy only when text is selected', () => {
+    const copy = (hasSelection: boolean): boolean | undefined =>
+      terminalContextMenu({ hasSelection, canSplit: true, canClose: true }).find((item) => item.action === 'copy')?.enabled
+    expect(copy(true)).toBe(true)
+    expect(copy(false)).toBe(false)
+  })
+
+  it('offers copy and paste, both splits, a new terminal and closing this one', () => {
+    expect(terminalContextMenu({ hasSelection: true, canSplit: true, canClose: true })).toEqual([
+      { action: 'copy', enabled: true },
+      { action: 'paste', enabled: true },
       { action: 'split-right', enabled: true },
       { action: 'split-down', enabled: true },
       { action: 'new-terminal', enabled: true },
@@ -57,12 +66,12 @@ describe('terminalContextMenu', () => {
   })
 
   it('greys the splits once the pane runs as many shells as it may', () => {
-    const items = terminalContextMenu({ canSplit: false, canClose: true })
-    expect(items.filter((item) => item.enabled).map((item) => item.action)).toEqual(['close-split'])
+    const items = terminalContextMenu({ hasSelection: false, canSplit: false, canClose: true })
+    expect(items.filter((item) => item.enabled).map((item) => item.action)).toEqual(['paste', 'close-split'])
   })
 
   it('offers nothing to close in a tab that has only one pane', () => {
-    const items = terminalContextMenu({ canSplit: true, canClose: false })
+    const items = terminalContextMenu({ hasSelection: true, canSplit: true, canClose: false })
     expect(items.find((item) => item.action === 'close-split')?.enabled).toBe(false)
   })
 })
