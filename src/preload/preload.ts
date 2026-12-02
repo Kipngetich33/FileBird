@@ -14,6 +14,7 @@ import type { ContextMenuAction, ContextMenuItem } from '../shared/types/context
 import { type MenuCommand, isMenuCommand } from '../shared/types/menu'
 import type { TerminalDataEvent, TerminalExitEvent, TerminalOpenInput, TerminalOpened } from '../shared/types/terminal'
 import type { StartTransferOutcome, StartTransferRequest, TransferJob, TransferQueueUpdate } from '../shared/types/transfers'
+import type { Script, ScriptInput, ScriptRunEvent, ScriptTarget } from '../shared/types/scripts'
 import type { SystemVersions } from '../shared/types/system'
 
 /**
@@ -126,6 +127,25 @@ const api = {
       ipcRenderer.on(IPC_EVENTS.TERMINAL_EXIT, forward)
       return () => {
         ipcRenderer.removeListener(IPC_EVENTS.TERMINAL_EXIT, forward)
+      }
+    }
+  },
+  scripts: {
+    list: (): Promise<Script[]> => ipcRenderer.invoke(IPC.SCRIPTS_LIST),
+    /** The scripts a pane may run. */
+    listFor: (target: ScriptTarget): Promise<Script[]> => ipcRenderer.invoke(IPC.SCRIPTS_LIST_FOR, target),
+    save: (id: string | null, input: ScriptInput): Promise<Script> => ipcRenderer.invoke(IPC.SCRIPTS_SAVE, id, input),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke(IPC.SCRIPTS_DELETE, id),
+    /** Types a saved script into a terminal; `updatedAt` is the version the user confirmed. */
+    run: (terminalId: string, scriptId: string, updatedAt: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.SCRIPTS_RUN, terminalId, scriptId, updatedAt),
+    stop: (terminalId: string): Promise<void> => ipcRenderer.invoke(IPC.SCRIPTS_STOP, terminalId),
+    /** Returns an unsubscribe function. */
+    onRun: (listener: (event: ScriptRunEvent) => void): (() => void) => {
+      const forward = (_event: IpcRendererEvent, payload: ScriptRunEvent): void => listener(payload)
+      ipcRenderer.on(IPC_EVENTS.SCRIPT_RUN, forward)
+      return () => {
+        ipcRenderer.removeListener(IPC_EVENTS.SCRIPT_RUN, forward)
       }
     }
   },

@@ -202,6 +202,33 @@ A pane runs up to eight shells on your own machine and four on a server —
 a server allows only so many channels on one connection, and BridgeX leaves room
 for your transfers.
 
+### Saved scripts
+
+Save the commands you run often and run them by name. Open **Scripts → Manage
+Scripts…**, give the script a name such as `update_services`, and write one
+command per line:
+
+```bash
+cd ~/frappe-bench/apps/myapp
+git pull --ff-only
+cd ~/frappe-bench
+bench migrate
+```
+
+Choose where it can run: this computer, chosen servers, or all servers. To run
+it, click the pane you want, press `Cmd/Ctrl+Shift+R`, type the name and press
+Enter (also under **▶ Scripts** and the terminal's right-click menu). After you
+confirm, the commands are typed into that pane's terminal one at a time, and a
+failed command stops the run.
+
+- The terminal must be at a bash, zsh or sh prompt. fish and Windows shells are
+  not supported.
+- Each command is followed by a short `printf …`, which is how BridgeX learns
+  whether it succeeded.
+- On a line like `a; b`, only the result of `b` is checked. Use `a && b`.
+- Multi-line `if`, `for`, functions and heredocs are not supported.
+- Scripts are stored on your computer as plain text. Don't put passwords in them.
+
 ### 12. Finding a file
 
 ![Searching a folder](screenshots/12-search.png)
@@ -295,6 +322,7 @@ outright, on either side.
 | `F2` | Rename |
 | `Delete` / `Cmd+Backspace` | Delete |
 | `Cmd/Ctrl+\`` | Switch between Files and Terminal |
+| `Cmd/Ctrl+Shift+R` | Run a saved script |
 | `Cmd/Ctrl+Shift+T` | Add a terminal tab |
 | `Cmd/Ctrl+D` | Split the terminal vertically (side by side) |
 | `Cmd/Ctrl+Shift+D` | Split the terminal horizontally (one above the other) |

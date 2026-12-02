@@ -11,6 +11,10 @@ import { registerContextMenuIpc } from './ipc/context-menu.ipc'
 import { registerFilesIpc } from './ipc/files.ipc'
 import { buildApplicationMenu, TERMINAL_SUPPRESSED_COMMANDS, menuItemId } from './menu'
 import { registerLocalFilesIpc } from './ipc/local-files.ipc'
+import { registerScriptsIpc } from './ipc/scripts.ipc'
+import { ScriptRunner } from './scripts/script-runner'
+import { ScriptsService } from './scripts/scripts.service'
+import { ScriptStorage } from './storage/script-storage'
 import { registerSftpIpc } from './ipc/sftp.ipc'
 import { registerSystemIpc } from './ipc/system.ipc'
 import { registerTerminalIpc } from './ipc/terminal.ipc'
@@ -229,8 +233,30 @@ void app.whenReady().then(() => {
     }
   })
 
+  const connectionStorage = new ConnectionStorage(join(userData, 'connections.json'))
+  const liveTerminals = terminals
+  registerScriptsIpc({
+    scripts: new ScriptsService({
+      storage: new ScriptStorage(join(userData, 'scripts.json')),
+      profiles: () => connectionStorage.list(),
+      serverOf: (connectionId) => liveForTerminals.serverOf(connectionId)
+    }),
+    runner: new ScriptRunner({
+      terminals: {
+        write: (id, data) => liveTerminals.type(id, data),
+        observe: (id, observer) => liveTerminals.observe(id, observer),
+        isFullScreen: (id) => liveTerminals.isFullScreen(id)
+      },
+      emit: (event) => {
+        for (const window of BrowserWindow.getAllWindows()) window.webContents.send(IPC_EVENTS.SCRIPT_RUN, event)
+      }
+    }),
+    terminals: liveTerminals,
+    platform: process.platform
+  })
+
   const profiles = new ConnectionProfilesService({
-    storage: new ConnectionStorage(join(userData, 'connections.json')),
+    storage: connectionStorage,
     secrets: new KeyringSecretStore(keychainService(app.isPackaged)),
     connections
   })

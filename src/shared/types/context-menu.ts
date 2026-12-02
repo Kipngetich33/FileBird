@@ -20,7 +20,8 @@ export const CONTEXT_MENU_ACTIONS = [
   'split-right',
   'split-down',
   'close-split',
-  'new-terminal'
+  'new-terminal',
+  'run-script'
 ] as const
 
 export type ContextMenuAction = (typeof CONTEXT_MENU_ACTIONS)[number]

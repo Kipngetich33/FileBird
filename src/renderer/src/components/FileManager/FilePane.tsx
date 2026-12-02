@@ -34,6 +34,10 @@ import {
 } from '@renderer/utils/terminal-layout'
 import { maxTerminalsFor } from '@shared/constants/terminals'
 import { TerminalPanes } from '@renderer/components/Terminal/TerminalPanes'
+import type { TerminalHandle } from '@renderer/components/Terminal/TerminalView'
+import { RunScriptDialog } from '@renderer/components/Scripts/RunScriptDialog'
+import { scriptsService } from '@renderer/services/scripts.service'
+import type { Script } from '@shared/types/scripts'
 import { NameDialog } from './NameDialog'
 import { PaneSearch } from './PaneSearch'
 import { PaneTabs, type PaneTab } from './PaneTabs'
@@ -43,6 +47,9 @@ import { FileTable } from './FileTable'
 import type { PaneHandle, PaneOperations } from './pane'
 
 type Operation = { kind: 'new-folder' } | { kind: 'rename'; entry: FileEntry } | { kind: 'delete'; entries: FileEntry[] }
+
+/** How long a newly opened terminal is waited for before a script is given up on. */
+const TERMINAL_OPEN_WAIT_MS = 15_000
 
 const isMac = typeof navigator !== 'undefined' && navigator.platform.startsWith('Mac')
 
@@ -81,6 +88,8 @@ interface FilePaneProps {
   canTransfer?: boolean
   /** Absent for a pane that can't run a shell, such as the remote pane before it connects. */
   terminal?: { side: 'local' | 'remote'; connectionId?: string }
+  /** Opens the scripts manager. */
+  onManageScripts?: () => void
 }
 
 /**
@@ -111,7 +120,8 @@ export function FilePane({
   onDropEntries,
   onTransfer,
   canTransfer = true,
-  terminal
+  terminal,
+  onManageScripts
 }: FilePaneProps): JSX.Element {
   const { listing, entries, selectedPath, selectedPaths, selectedEntries, loading, loadingPath, error, canGoBack, search, totalCount } = directory
   const { open, goUp, goBack, refresh, select, selectAll, dismissError, setSearch } = directory
@@ -152,6 +162,9 @@ export function FilePane({
   terminalsRef.current = terminals
   const activeTerminalRef = useRef(activeTerminal)
   activeTerminalRef.current = activeTerminal
+  const terminalHandles = useRef(new Map<string, TerminalHandle>())
+  /** Set while the script picker is open; `pane` is the split it was asked for from. */
+  const [scriptPicker, setScriptPicker] = useState<{ pane: string | null } | null>(null)
   /** These only ever count up, so a new tab, pane or divider never reuses a closing one's key. */
   const openedTerminals = useRef(0)
   const openedPanes = useRef(0)
@@ -435,6 +448,56 @@ export function FilePane({
   )
 
 
+  const openScriptPicker = useCallback(
+    (pane: string | null = null) => {
+      if (terminal === undefined || document.querySelector('[role="dialog"]') !== null) return
+      setScriptPicker({ pane })
+    },
+    [terminal]
+  )
+
+  /**
+   * Types a confirmed script into this pane's terminal: the split it was asked
+   * for from, else the one the keyboard was last in, opening one if there is none.
+   */
+  async function runScript(script: Script, from: string | null): Promise<void> {
+    setScriptPicker(null)
+    setOperationMessage(null)
+    const tabs = terminalsRef.current
+    const current = tabs.find((item) => item.key === activeTerminalRef.current) ?? tabs[tabs.length - 1]
+    let pane = from
+    if (pane !== null) {
+      const wanted = pane
+      const owner = tabs.find((item) => findPane(item.layout, wanted) !== null)
+      if (owner === undefined) return
+      showTerminal(owner.key)
+    } else if (current !== undefined) {
+      const focused = focusedPaneRef.current
+      pane = focused !== null && findPane(current.layout, focused) !== null ? focused : firstPane(current.layout).key
+      showTerminal(current.key)
+    } else {
+      // openTerminal names the pane it creates with the next number.
+      pane = `pane-${openedPanes.current + 1}`
+      openTerminal()
+    }
+    const deadline = Date.now() + TERMINAL_OPEN_WAIT_MS
+    let sessionId = terminalHandles.current.get(pane)?.sessionId() ?? null
+    while (sessionId === null && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      sessionId = terminalHandles.current.get(pane)?.sessionId() ?? null
+    }
+    if (sessionId === null) {
+      setOperationMessage("The terminal isn't running, so the script wasn't started.")
+      return
+    }
+    terminalHandles.current.get(pane)?.focus()
+    try {
+      await scriptsService.run(sessionId, script)
+    } catch (cause) {
+      setOperationMessage((cause as AppErrorPayload).message)
+    }
+  }
+
   /** `Cmd/Ctrl+\``: out of a terminal to the files, or back to the last one — opening one if there is none. */
   const toggleTerminal = useCallback(() => {
     if (tab === 'terminal') {
@@ -535,6 +598,7 @@ export function FilePane({
       newTerminal: openTerminal,
       splitTerminal,
       search: startSearch,
+      runScript: () => openScriptPicker(),
       zoomIn: () => adjustZoom(1),
       zoomOut: () => adjustZoom(-1),
       resetZoom
@@ -553,6 +617,7 @@ export function FilePane({
       openTerminal,
       splitTerminal,
       startSearch,
+      openScriptPicker,
       adjustZoom,
       resetZoom
     ]
@@ -749,6 +814,7 @@ export function FilePane({
             onCloseTerminal={closeTerminal}
             canAdd={canAddTerminal(terminals, side)}
             cap={maxTerminalsFor(side)}
+            onRunScript={() => openScriptPicker()}
           />
         )}
 
@@ -885,6 +951,11 @@ export function FilePane({
                   onClosePane={closePane}
                   onSplitPane={splitPaneFrom}
                   onNewTerminal={openTerminal}
+                  onRunScript={openScriptPicker}
+                  onTerminalHandle={(key, handle) => {
+                    if (handle === null) terminalHandles.current.delete(key)
+                    else terminalHandles.current.set(key, handle)
+                  }}
                   canSplit={canAddTerminal(terminals, side)}
                   onResize={resizePane}
                 />
@@ -910,6 +981,25 @@ export function FilePane({
         />
       </section>
 
+      {terminal !== undefined && scriptPicker !== null && (
+        <RunScriptDialog
+          target={
+            terminal.side === 'remote' && terminal.connectionId !== undefined
+              ? { side: 'remote', connectionId: terminal.connectionId }
+              : { side: 'local' }
+          }
+          where={terminal.side === 'remote' ? (subtitle ?? 'the server') : 'this computer'}
+          onRun={(script) => void runScript(script, scriptPicker.pane)}
+          onManage={() => {
+            setScriptPicker(null)
+            onManageScripts?.()
+          }}
+          onCancel={() => {
+            setScriptPicker(null)
+            paneRef.current?.focus()
+          }}
+        />
+      )}
       {/* Outside the section, so keys typed in a dialog never reach the list's shortcuts. */}
       {operations !== undefined && operation !== null && operation.kind !== 'delete' && (
         <NameDialog

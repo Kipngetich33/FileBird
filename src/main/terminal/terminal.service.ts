@@ -55,6 +55,18 @@ interface Session {
   pending: Buffer[]
   timer: ReturnType<typeof setTimeout> | null
   closed: boolean
+  /** True while a full-screen program (the alternate screen) is up. */
+  fullScreen: boolean
+  /** The end of the last chunk, in case the switch to or from it was split. */
+  screenTail: string
+  observers: Set<SessionObserver>
+}
+
+/** Watches one session from the main process, e.g. while a script runs in it. */
+export interface SessionObserver {
+  onData: (chunk: Buffer) => void
+  onInput: (data: Uint8Array) => void
+  onExit: () => void
 }
 
 /**
@@ -87,7 +99,10 @@ export class TerminalService {
       flow: new FlowControl(),
       pending: [],
       timer: null,
-      closed: false
+      closed: false,
+      fullScreen: false,
+      screenTail: '',
+      observers: new Set()
     }
     const handlers = {
       onData: (chunk: Buffer) => this.queue(session, chunk),
@@ -117,7 +132,30 @@ export class TerminalService {
   }
 
   write(id: string, data: Uint8Array): void {
+    const session = this.require(id)
+    for (const observer of [...session.observers]) observer.onInput(data)
+    session.shell.write(data)
+  }
+
+  /** Input from the main process itself, which observers are not told about. */
+  type(id: string, data: Uint8Array): void {
     this.require(id).shell.write(data)
+  }
+
+  /** Returns an unsubscribe function. */
+  observe(id: string, observer: SessionObserver): () => void {
+    const session = this.require(id)
+    session.observers.add(observer)
+    return () => void session.observers.delete(observer)
+  }
+
+  isFullScreen(id: string): boolean {
+    return this.require(id).fullScreen
+  }
+
+  /** Where a session runs: a live connection, or this computer (null). */
+  connectionOf(id: string): string | null {
+    return this.require(id).connectionId
   }
 
   resize(id: string, cols: number, rows: number): void {
@@ -170,6 +208,8 @@ export class TerminalService {
 
   private queue(session: Session, chunk: Buffer): void {
     if (session.closed) return
+    this.watchScreen(session, chunk)
+    for (const observer of [...session.observers]) observer.onData(chunk)
     session.pending.push(chunk)
     if (session.flow.sent(chunk.length)) session.shell.setFlowing(false)
     if (session.timer !== null) return
@@ -194,6 +234,16 @@ export class TerminalService {
     this.flush(session)
     this.sessions.delete(session.id)
     log.info('Terminal closed', { sessions: this.sessions.size })
+    for (const observer of [...session.observers]) observer.onExit()
+    session.observers.clear()
     this.options.onExit(session.id, end)
+  }
+
+  /** Follows the last switch into or out of the alternate screen. */
+  private watchScreen(session: Session, chunk: Buffer): void {
+    const text = session.screenTail + chunk.toString('latin1')
+    // eslint-disable-next-line no-control-regex -- terminal escape sequences
+    for (const match of text.matchAll(/\x1b\[\?(?:1049|1047|47)([hl])/g)) session.fullScreen = match[1] === 'h'
+    session.screenTail = text.slice(-7)
   }
 }

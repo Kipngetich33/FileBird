@@ -11,6 +11,7 @@ const GROUPS: ContextMenuAction[][] = [
   ['refresh'],
   // A terminal's menu: its text, how to divide it, then the panes themselves.
   ['copy', 'paste'],
+  ['run-script'],
   ['split-right', 'split-down'],
   ['new-terminal', 'close-split']
 ]
@@ -49,6 +50,8 @@ export function contextMenuLabel(action: ContextMenuAction, platform: NodeJS.Pla
       return 'Close This Split'
     case 'new-terminal':
       return 'Add Tab'
+    case 'run-script':
+      return 'Run Script…'
   }
 }
 

@@ -18,7 +18,8 @@ Targets macOS (primary), Windows, Linux.
 | `docs/MILESTONE-8-PLAN.md` | M8 plan: file operations — create folder, rename, delete (Trash locally), guard rails. |
 | `docs/MILESTONE-9-PLAN.md` | M9 plan: drag and drop between panes, navigation hardening. |
 | `docs/MILESTONE-10-PLAN.md` | M10 plan: packaging — DMGs, Windows/Linux cross-builds, fuses, verification. |
-| `docs/MILESTONE-11-PLAN.md` | Latest milestone plan: terminals — a shell in each pane, flow control, node-pty packaging. |
+| `docs/MILESTONE-12-PLAN.md` | Latest milestone plan: saved scripts typed into a pane's terminal. |
+| `docs/MILESTONE-11-PLAN.md` | M11 plan: terminals — a shell in each pane, flow control, node-pty packaging. |
 | `docs/APP-STORE.md` | Mac App Store assessment (2026-10-02): what Apple requires, the two sandbox blockers, and the decisions waiting on the user. |
 
 `docs/` is git-ignored on purpose — local planning only.
@@ -514,6 +515,16 @@ test/support/   container helper shared by integration tests, smoke and test-ser
   open; nothing is ever typed into a running shell. While a terminal has focus the
   menu's file commands are disabled, so their keys reach the shell
   (`TERMINAL_SUPPRESSED_COMMANDS`).
+- **Saved scripts (M12, user decisions 2026-12-02):** stored in `scripts.json`
+  (plain text, this computer only) and **typed into the pane's existing terminal one
+  command at a time** — no forced bash, no shell setup, nothing installed on servers.
+  Always confirmed. Each step ends `; printf '\033]7791;<nonce>;%d\007' $?`; main
+  (`main/scripts/script-runner.ts`) sends the next only on 0, after a probe shows the
+  shell answers. This is the one exception to "nothing is typed into a running shell".
+  The renderer sends ids only; main checks the script is allowed where the terminal
+  runs (a server matches saved connections by host, port and user). Script text is
+  never logged. `shared/script-steps.ts` splits and refuses unsupported constructs.
+  The Developer menu's Reload moved to `Cmd/Ctrl+Alt+R`.
 - **A download nobody aimed goes to the Downloads folder** (user request,
   2026-10-01), falling back to the home folder when there is none
   (`downloadDirectory`). The Download button, the context menu and `Cmd+T` use it,

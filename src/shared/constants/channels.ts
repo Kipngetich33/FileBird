@@ -43,7 +43,13 @@ export const IPC = {
   TERMINAL_RESIZE: 'terminal:resize',
   TERMINAL_ACK: 'terminal:ack',
   TERMINAL_CLOSE: 'terminal:close',
-  TERMINAL_SET_FOCUS: 'terminal:set-focus'
+  TERMINAL_SET_FOCUS: 'terminal:set-focus',
+  SCRIPTS_LIST: 'scripts:list',
+  SCRIPTS_LIST_FOR: 'scripts:list-for',
+  SCRIPTS_SAVE: 'scripts:save',
+  SCRIPTS_DELETE: 'scripts:delete',
+  SCRIPTS_RUN: 'scripts:run',
+  SCRIPTS_STOP: 'scripts:stop'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -57,5 +63,6 @@ export const IPC_EVENTS = {
   MENU_COMMAND: 'app:menu-command',
   TRANSFER_UPDATE: 'transfers:update',
   TERMINAL_DATA: 'terminal:data',
-  TERMINAL_EXIT: 'terminal:exit'
+  TERMINAL_EXIT: 'terminal:exit',
+  SCRIPT_RUN: 'scripts:run-state'
 } as const

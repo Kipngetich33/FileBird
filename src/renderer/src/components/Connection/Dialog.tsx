@@ -7,6 +7,8 @@ interface DialogProps {
   onDismiss: () => void
   children: ReactNode
   actions: ReactNode
+  /** For content that needs the room, such as an editor. */
+  wide?: boolean
 }
 
 /**
@@ -14,7 +16,7 @@ interface DialogProps {
  * element marked `data-autofocus` (the safe choice), so a stray Enter never
  * confirms anything.
  */
-export function Dialog({ title, tone = 'default', onDismiss, children, actions }: DialogProps): JSX.Element {
+export function Dialog({ title, tone = 'default', onDismiss, children, actions, wide = false }: DialogProps): JSX.Element {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -40,7 +42,7 @@ export function Dialog({ title, tone = 'default', onDismiss, children, actions }
             onDismiss()
           }
         }}
-        className={`w-full max-w-md rounded-lg border bg-[#11141b] p-5 shadow-2xl ${
+        className={`flex max-h-full w-full flex-col overflow-y-auto ${wide ? 'max-w-3xl' : 'max-w-md'} rounded-lg border bg-[#11141b] p-5 shadow-2xl ${
           tone === 'danger' ? 'border-red-500/40' : 'border-white/10'
         }`}
       >

@@ -19,6 +19,7 @@ interface PaneTabsProps {
   /** False once the pane runs as many shells as it may, counting splits. */
   canAdd: boolean
   cap: number
+  onRunScript: () => void
 }
 
 /**
@@ -36,7 +37,8 @@ export function PaneTabs({
   onNewTerminal,
   onCloseTerminal,
   canAdd,
-  cap
+  cap,
+  onRunScript
 }: PaneTabsProps): JSX.Element {
   const underline = (selected: boolean): string =>
     selected ? (paneActive ? 'border-sky-400 text-sky-200' : 'border-white/30 text-zinc-200') : 'border-transparent text-zinc-500 hover:text-zinc-300'
@@ -113,6 +115,16 @@ export function PaneTabs({
         className="-mb-px border-b border-transparent px-2 text-[12px] leading-none text-zinc-600 transition hover:text-zinc-200 disabled:text-zinc-700 disabled:hover:text-zinc-700"
       >
         +
+      </button>
+
+      <button
+        type="button"
+        data-testid="pane-scripts"
+        title="Run a saved script (Cmd/Ctrl+Shift+R)"
+        onClick={onRunScript}
+        className="-mb-px ml-auto border-b border-transparent px-2 text-[11px] text-zinc-500 transition hover:text-zinc-200"
+      >
+        ▶ Scripts
       </button>
     </div>
   )

@@ -34,6 +34,10 @@ interface TerminalPanesProps {
   /** Divides the named pane; the right-click menu acts on the one under the pointer. */
   onSplitPane: (key: string, direction: SplitDirection) => void
   onNewTerminal: () => void
+  /** Opens the script picker for the named pane. */
+  onRunScript: (key: string) => void
+  /** Each pane's terminal handle as it comes and goes. */
+  onTerminalHandle: (key: string, handle: TerminalHandle | null) => void
   onResize: (splitId: string, ratio: number) => void
 }
 
@@ -78,6 +82,9 @@ export function TerminalPanes({ node, ...rest }: TerminalPanesProps): JSX.Elemen
       case 'close-split':
         rest.onClosePane(key)
         return
+      case 'run-script':
+        rest.onRunScript(key)
+        return
       default:
         return
     }
@@ -118,6 +125,7 @@ export function TerminalPanes({ node, ...rest }: TerminalPanesProps): JSX.Elemen
               fontSize={rest.fontSize}
               onFocus={() => rest.onFocusPane(pane.key)}
               onHandle={(handle) => {
+                rest.onTerminalHandle(pane.key, handle)
                 if (handle === null) handles.current.delete(pane.key)
                 else handles.current.set(pane.key, handle)
               }}

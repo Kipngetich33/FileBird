@@ -17,7 +17,9 @@ export const MENU_COMMANDS = [
   'find',
   'zoom-in',
   'zoom-out',
-  'zoom-reset'
+  'zoom-reset',
+  'run-script',
+  'manage-scripts'
 ] as const
 
 export type MenuCommand = (typeof MENU_COMMANDS)[number]

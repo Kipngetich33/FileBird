@@ -58,6 +58,7 @@ describe('terminalContextMenu', () => {
     expect(terminalContextMenu({ hasSelection: true, canSplit: true, canClose: true })).toEqual([
       { action: 'copy', enabled: true },
       { action: 'paste', enabled: true },
+      { action: 'run-script', enabled: true },
       { action: 'split-right', enabled: true },
       { action: 'split-down', enabled: true },
       { action: 'new-terminal', enabled: true },
@@ -67,7 +68,7 @@ describe('terminalContextMenu', () => {
 
   it('greys the splits once the pane runs as many shells as it may', () => {
     const items = terminalContextMenu({ hasSelection: false, canSplit: false, canClose: true })
-    expect(items.filter((item) => item.enabled).map((item) => item.action)).toEqual(['paste', 'close-split'])
+    expect(items.filter((item) => item.enabled).map((item) => item.action)).toEqual(['paste', 'run-script', 'close-split'])
   })
 
   it('offers nothing to close in a tab that has only one pane', () => {

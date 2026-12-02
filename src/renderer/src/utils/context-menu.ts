@@ -48,6 +48,7 @@ export function terminalContextMenu({ hasSelection, canSplit, canClose }: Termin
   return [
     { action: 'copy', enabled: hasSelection },
     { action: 'paste', enabled: true },
+    { action: 'run-script', enabled: true },
     { action: 'split-right', enabled: canSplit },
     { action: 'split-down', enabled: canSplit },
     { action: 'new-terminal', enabled: canSplit },

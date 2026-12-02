@@ -8,6 +8,7 @@ import { TransferButton } from '@renderer/components/FileManager/TransferButton'
 import type { PaneHandle, PaneId, PaneOperations } from '@renderer/components/FileManager/pane'
 import { SplitLayout } from '@renderer/components/Layout/SplitLayout'
 import { StatusBar } from '@renderer/components/Layout/StatusBar'
+import { ScriptsDialog } from '@renderer/components/Scripts/ScriptsDialog'
 import { ConflictDialog } from '@renderer/components/Transfers/ConflictDialog'
 import { TransferPanel } from '@renderer/components/Transfers/TransferPanel'
 import { useDirectory } from '@renderer/hooks/useDirectory'
@@ -51,6 +52,10 @@ export function MainPage({ runtimeLabel, remote, platform }: MainPageProps): JSX
   const localRef = useRef<PaneHandle>(null)
   const remoteRef = useRef<PaneHandle>(null)
   const [panelExpanded, setPanelExpanded] = useState(false)
+  const [managingScripts, setManagingScripts] = useState(false)
+  const manageScripts = (): void => {
+    if (document.querySelector('[role="dialog"]') === null) setManagingScripts(true)
+  }
   // Once the user hides the panel, new requests don't reopen it until the queue is idle again.
   const hiddenWhileBusy = useRef(false)
 
@@ -169,6 +174,12 @@ export function MainPage({ runtimeLabel, remote, platform }: MainPageProps): JSX
           case 'split-terminal-down':
             pane(activeRef.current)?.splitTerminal('column')
             break
+          case 'run-script':
+            pane(activeRef.current)?.runScript()
+            break
+          case 'manage-scripts':
+            manageScripts()
+            break
           case 'find':
             pane(activeRef.current)?.search()
             break
@@ -230,6 +241,7 @@ export function MainPage({ runtimeLabel, remote, platform }: MainPageProps): JSX
               onTransfer={(entries) => transferEntries('local', entries)}
               canTransfer={remote.connection !== null}
               terminal={{ side: 'local' }}
+              onManageScripts={manageScripts}
               actions={
                 <TransferButton
                   direction="upload"
@@ -249,6 +261,7 @@ export function MainPage({ runtimeLabel, remote, platform }: MainPageProps): JSX
               onSwitchPane={() => localRef.current?.focus()}
               onDownload={(entries) => transferEntries('remote', entries)}
               downloadFolder={downloadFolder}
+              onManageScripts={manageScripts}
               activeTransfers={remote.connection === null ? 0 : transfers.activeCountFor(remote.connection.id)}
               onDropEntries={(source, entries, destination) => transferEntries(source, entries, destination)}
             />
@@ -277,6 +290,7 @@ export function MainPage({ runtimeLabel, remote, platform }: MainPageProps): JSX
         onDismissRefusal={transfers.dismissRefusal}
       />
       <StatusBar left={activeLabel} right={runtimeLabel} />
+      {managingScripts && <ScriptsDialog connection={remote.connection} onClose={() => setManagingScripts(false)} />}
       {transfers.conflict !== null && (
         <ConflictDialog
           conflict={transfers.conflict}

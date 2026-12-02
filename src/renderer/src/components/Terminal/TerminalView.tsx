@@ -3,6 +3,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import type { AppErrorPayload } from '@shared/types/errors'
+import type { ScriptRunEvent } from '@shared/types/scripts'
+import { scriptsService } from '@renderer/services/scripts.service'
+import { ScriptRunBar } from './ScriptRunBar'
 import { terminalsService } from '@renderer/services/terminals.service'
 
 /**
@@ -45,6 +48,8 @@ export interface TerminalHandle {
   hasSelection: () => boolean
   /** Copy and Paste act on the focused element, which must be this terminal's. */
   focus: () => void
+  /** The shell's session, or null while it is opening or once it has ended. */
+  sessionId: () => string | null
 }
 
 export interface TerminalViewProps {
@@ -80,6 +85,17 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
   onHandleRef.current = onHandle
   const [error, setError] = useState<string | null>(null)
   const [ended, setEnded] = useState(false)
+  const [run, setRun] = useState<ScriptRunEvent | null>(null)
+  const session = useRef<string | null>(null)
+
+  // Kept after the shell ends, so the bar can still say how a run finished.
+  useEffect(
+    () =>
+      scriptsService.onRun((event) => {
+        if (event.terminalId === session.current) setRun(event)
+      }),
+    []
+  )
   const [attempt, setAttempt] = useState(0)
   const refit = useRef<() => void>(() => undefined)
   const focus = useRef<() => void>(() => undefined)
@@ -127,7 +143,7 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
       }
     }
     refit.current = fitToBox
-    onHandleRef.current?.({ hasSelection: () => terminal.hasSelection(), focus: () => terminal.focus() })
+    onHandleRef.current?.({ hasSelection: () => terminal.hasSelection(), focus: () => terminal.focus(), sessionId: () => sessionId })
     focus.current = () => terminal.focus()
     applyFontSize.current = (size) => {
       if (terminal.options.fontSize === size) return
@@ -183,6 +199,8 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
           return
         }
         sessionId = id
+        session.current = id
+        setRun(null)
         setError(null)
         setEnded(false)
         // The box may have settled between asking and answering.
@@ -237,6 +255,19 @@ export function TerminalView({ side, connectionId, cwd, visible, fontSize, onFoc
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-[#0b0d12]" data-testid={`terminal-${side}`} data-ended={ended || undefined}>
       <div ref={holder} className="min-h-0 flex-1 overflow-hidden px-2 py-1" />
+      {run !== null && (
+        <ScriptRunBar
+          run={run}
+          onStop={() => {
+            void scriptsService.stop(run.terminalId).catch(() => undefined)
+            focus.current()
+          }}
+          onDismiss={() => {
+            setRun(null)
+            focus.current()
+          }}
+        />
+      )}
       {error !== null && (
         <div role="alert" className="border-t border-red-500/15 bg-red-500/[0.07] px-3 py-2 text-[12px] text-red-300">
           {error}

@@ -23,6 +23,8 @@ export interface PaneHandle {
   newTerminal: () => void
   /** Divides the terminal the keyboard is in, side by side or one above the other. */
   splitTerminal: (direction: SplitDirection) => void
+  /** Offers the saved scripts this pane may run (Milestone 12). */
+  runScript: () => void
   /** Opens the pane's search box (Milestone 12). */
   search: () => void
   /** Scales what this pane shows: its listing, or its terminal's text. */

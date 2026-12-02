@@ -44,10 +44,11 @@ interface RemotePaneProps {
   /** Queued or running transfers on the current connection. */
   activeTransfers: number
   onDropEntries: (source: DragSide, entries: DraggedEntry[], destination: string) => void
+  onManageScripts: () => void
 }
 
 /** The right-hand pane: saved connections until connected, then the remote file browser. */
-export function RemotePane({ remote, active, onActivate, onSwitchPane, ref, onDownload, downloadFolder, activeTransfers, onDropEntries }: RemotePaneProps): JSX.Element {
+export function RemotePane({ remote, active, onActivate, onSwitchPane, ref, onDownload, downloadFolder, activeTransfers, onDropEntries, onManageScripts }: RemotePaneProps): JSX.Element {
   const saved = useConnectionProfiles()
   const connectedPaneRef = useRef<PaneHandle>(null)
   const sectionRef = useRef<HTMLElement>(null)
@@ -87,6 +88,7 @@ export function RemotePane({ remote, active, onActivate, onSwitchPane, ref, onDo
       newTerminal: () => connectedPaneRef.current?.newTerminal(),
       splitTerminal: (direction) => connectedPaneRef.current?.splitTerminal(direction),
       search: () => connectedPaneRef.current?.search(),
+      runScript: () => connectedPaneRef.current?.runScript(),
       // Zoom scales the listing and the terminal, so there is nothing to zoom
       // until this pane is connected and showing one.
       zoomIn: () => connectedPaneRef.current?.zoomIn(),
@@ -152,6 +154,7 @@ export function RemotePane({ remote, active, onActivate, onSwitchPane, ref, onDo
           onDownload={onDownload}
           downloadFolder={downloadFolder}
           onDropEntries={onDropEntries}
+          onManageScripts={onManageScripts}
         />
       ) : (
         <section
@@ -309,6 +312,7 @@ interface ConnectedPaneProps {
   onDownload: (entries: FileEntry[]) => void
   downloadFolder: string | null
   onDropEntries: (source: DragSide, entries: DraggedEntry[], destination: string) => void
+  onManageScripts: () => void
 }
 
 function ConnectedPane({
@@ -322,7 +326,8 @@ function ConnectedPane({
   onDismissNotice,
   onDownload,
   downloadFolder,
-  onDropEntries
+  onDropEntries,
+  onManageScripts
 }: ConnectedPaneProps): JSX.Element {
   const source = useMemo<DirectorySource>(
     () => ({
@@ -361,6 +366,7 @@ function ConnectedPane({
       onDropEntries={onDropEntries}
       onTransfer={onDownload}
       terminal={{ side: 'remote', connectionId: connection.id }}
+      onManageScripts={onManageScripts}
       actions={
         <>
           <TransferButton

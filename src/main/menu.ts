@@ -125,6 +125,14 @@ export function buildApplicationMenu({ platform, isDev, send }: ApplicationMenuO
     {
       label: 'Transfer',
       submenu: [command('transfer', 'Transfer to Other Pane', 'CmdOrCtrl+T')]
+    },
+    {
+      label: 'Scripts',
+      submenu: [
+        // Not suppressed in a terminal: that is where scripts are run from.
+        command('run-script', 'Run Script…', 'CmdOrCtrl+Shift+R'),
+        command('manage-scripts', 'Manage Scripts…', '', { accelerator: undefined })
+      ]
     }
   )
 
@@ -133,7 +141,7 @@ export function buildApplicationMenu({ platform, isDev, send }: ApplicationMenuO
   if (isDev) {
     template.push({
       label: 'Developer',
-      submenu: [{ role: 'forceReload', label: 'Reload App' }, { role: 'toggleDevTools' }]
+      submenu: [{ role: 'forceReload', label: 'Reload App', accelerator: 'CmdOrCtrl+Alt+R' }, { role: 'toggleDevTools' }]
     })
   }
 

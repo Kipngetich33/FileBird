@@ -527,6 +527,7 @@ try {
         files: ['createFolder', 'delete', 'move', 'rename'],
         keys: ['inspect', 'pick'],
         local: ['getDownloadFolder', 'getStartDirectory', 'listDirectory'],
+        scripts: ['delete', 'list', 'listFor', 'onRun', 'run', 'save', 'stop'],
         sftp: ['disconnect', 'forgetHostKey', 'listDirectory', 'onConnectionClosed', 'trustHostKeyAndConnect'],
         sshConfig: ['import', 'preview'],
         system: ['getVersion', 'revealInFolder'],
@@ -2181,6 +2182,82 @@ try {
     besideListed && downloadedBeside && (await readFile(join(scratch, 'downloads', 'beside-terminal.txt'), 'utf8').catch(() => '')) === 'beside'
   )
 
+  // ------------------------------------------------------------ saved scripts ---
+  const clickOn = async (selector) => {
+    await app.js(`document.querySelector(${q(selector)}).scrollIntoView({ block: 'center' })`)
+    const r = await app.js(box(selector))
+    await app.mouseClick(r.x + r.w / 2, r.y + r.h / 2)
+  }
+  const enter = () => app.press('Enter', 'Enter', 13)
+  const runStatus = (scope) => `document.querySelector(${q(`${scope} [data-showing] [data-testid="script-run"]`)})?.dataset.status`
+  const saveScript = async (name, body, where) => {
+    await clickOn('[data-testid="script-new"]')
+    await app.type('[data-testid="script-name"]', name)
+    await app.type('[data-testid="script-body"]', body)
+    // The connected server starts ticked; untick it so only `where` is allowed.
+    await app.js(`document.querySelectorAll('[data-testid="script-server"]:checked').forEach((box) => box.click())`)
+    await clickOn(`[data-testid="${where}"]`)
+    await clickOn('[data-testid="script-save"]')
+    return app.waitFor(`${textOf('[data-testid="script-message"]')} === 'Saved.'`, 5000)
+  }
+
+  await app.clickMenu('command:manage-scripts')
+  await app.waitFor(exists('[data-testid="script-new"]'))
+  const savedRemote = await saveScript('update_services', 'cd /tmp\necho SCR$((40+2))-$PWD  # SCRIPT-BODY-MARKER\nfalse\necho NEVER$((40+2))', 'script-any-server')
+  const savedLocal = await saveScript('local_hello', 'echo LOC$((40+2))', 'script-local')
+  await app.screenshot('scripts-manager')
+  await clickOn('[data-testid="scripts-close"]')
+  const stored = JSON.parse(await readFile(join(userData, 'scripts.json'), 'utf8')).scripts.map((script) => script.name)
+  record('scripts: the manager saves scripts to a file on this computer', { savedRemote, savedLocal, stored }, savedRemote && savedLocal && stored.length === 2)
+
+  const offeredScripts = `[...document.querySelectorAll('[data-testid="script-option"] .font-mono')].map((el) => el.textContent).join()`
+  await app.clickMenu('command:focus-remote')
+  await app.clickMenu('command:run-script')
+  await app.waitFor(`${offeredScripts} !== ''`, 5000)
+  const offeredRemote = await app.js(offeredScripts)
+  await app.type('[data-testid="script-search"]', 'update_services')
+  await enter()
+  const previewed = await app.waitFor(`${textOf('[data-testid="script-preview"]')}.includes('cd /tmp')`, 5000)
+  const confirmTitle = await app.js(textOf(`${DIALOG} h2`))
+  await app.screenshot('scripts-confirm')
+  // Enter on the confirmation lands on Cancel, so nothing is typed. (A key
+  // activates a button only when the event carries its text.)
+  const focusedButton = await app.js(`document.activeElement?.textContent`)
+  await app.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+  await app.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await sleep(800)
+  const cancelled = await app.js(`!document.querySelector('[role="dialog"]') && !document.querySelector('[data-testid="script-run"]')`)
+  record(
+    'scripts: only allowed scripts are offered, and the confirmation names the server; cancelling runs nothing',
+    { offeredRemote, previewed, confirmTitle, focusedButton, cancelled },
+    offeredRemote === 'update_services' && previewed && confirmTitle.includes('@127.0.0.1') && focusedButton === 'Cancel' && cancelled
+  )
+
+  const runFromPicker = async (name) => {
+    await app.clickMenu('command:run-script')
+    await app.waitFor(`${offeredScripts}.includes(${q(name)})`, 5000)
+    await app.type('[data-testid="script-search"]', name)
+    await enter()
+    await app.waitFor(exists('[data-testid="script-confirm"]'), 5000)
+    await clickOn('[data-testid="script-confirm"]')
+  }
+  await runFromPicker('update_services')
+  const failedAsMeant = await app.waitFor(`${runStatus(REMOTE)} === 'failed'`, 20000)
+  const remoteText = await app.js(terminalText(REMOTE))
+  await app.screenshot('scripts-run')
+  record(
+    'scripts: commands are typed into the server terminal in turn, and a failure stops the rest',
+    { failedAsMeant, bar: await app.js(textOf(`${REMOTE} [data-testid="script-run"]`)), tail: remoteText.slice(-300) },
+    failedAsMeant && remoteText.includes('SCR42-/tmp') && !remoteText.includes('NEVER$((40+2))') && !remoteText.includes('NEVER42')
+  )
+
+  await app.clickMenu('command:focus-local')
+  await runFromPicker('local_hello')
+  const localDone = await app.waitFor(`${runStatus(LOCAL)} === 'succeeded'`, 20000)
+  const localText = await app.js(terminalText(LOCAL))
+  record('scripts: a local script runs in the local terminal', { localDone, tail: localText.slice(-200) }, localDone && localText.includes('LOC42'))
+  await clickOn(`${LOCAL} [data-showing] [data-testid="script-dismiss"]`)
+
   await app.js(`document.querySelector(${q(rowFor(join(fixture, 'file2.txt')))}).click()`)
   const localBeforeDisconnect = await app.js(`JSON.stringify({ path: ${pathOf(LOCAL)}, selected: document.querySelector(${q(`${LOCAL} [role="row"][aria-selected="true"]`)})?.dataset.path })`)
   await app.click(REMOTE, 'Disconnect')
@@ -2375,7 +2452,7 @@ if (server) {
     'nothing typed or printed in a terminal appears in the main-process log',
     { terminalMarkers: ['FLY-LOCAL-42', 'FLY-REMOTE-', 'STILL-HERE'].filter((marker) => logText.includes(marker)) },
     logText.includes('"message":"Terminal opened"') &&
-      !['FLY-LOCAL-42', 'FLY-REMOTE-', 'STILL-HERE', 'TERM-IS-xterm'].some((marker) => logText.includes(marker))
+      !['FLY-LOCAL-42', 'FLY-REMOTE-', 'STILL-HERE', 'TERM-IS-xterm', 'SCRIPT-BODY-MARKER'].some((marker) => logText.includes(marker))
   )
   record(
     'no password or passphrase appears in the main-process log',
