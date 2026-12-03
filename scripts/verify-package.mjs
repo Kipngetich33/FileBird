@@ -249,7 +249,7 @@ try {
         'the preload bridge exposes exactly the approved areas',
         await js('JSON.stringify(Object.keys(window.api).sort())'),
         (await js('JSON.stringify(Object.keys(window.api).sort())')) ===
-          JSON.stringify(['app', 'connections', 'files', 'keys', 'local', 'sftp', 'sshConfig', 'system', 'terminals', 'transfers'])
+          JSON.stringify(['app', 'connections', 'files', 'keys', 'local', 'scripts', 'sftp', 'sshConfig', 'system', 'terminals', 'transfers'])
       )
       // A terminal in the packaged app: this is what catches a helper left inside
       // the asar, or one the signature or the permission bits broke.
